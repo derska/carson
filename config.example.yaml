@@ -1,0 +1,83 @@
+# Beispielkonfiguration für Home KI (bereinigt, ohne echte Adressen oder Zugangsdaten).
+# Für den lokalen Betrieb nach config.yaml kopieren; config.yaml ist nicht versioniert.
+
+# Mindestsicherheit der Spracherkennung (0..1). Darunter wird keine Aktion ausgeführt.
+min_confidence: 0.8
+
+fhem:
+  # simulation | readonly (FHEMWEB, nur lesen) | live (schalten nur mit live_actions je Gerät)
+  mode: simulation
+  url: http://fhem.example:8083/fhem   # Platzhalter
+  timeout_s: 3
+  # So lange wird nach dem Schalten nachgelesen, bis der Zustand bestätigt ist (nie erneut geschaltet).
+  confirm_timeout_s: 2
+  # Nur falls FHEMWEB eine Anmeldung verlangt, und nur in config.yaml eintragen:
+  # username: ...
+  # password: ...
+
+# Räume: Anzeigename und gesprochene Namen (Groß-/Kleinschreibung und Umlaute egal).
+rooms:
+  wohnzimmer:
+    name: Wohnzimmer
+    aliases: [wohnzimmer, stube]
+  kueche:
+    name: Küche
+    aliases: [küche]
+  schlafzimmer:
+    name: Schlafzimmer
+    aliases: [schlafzimmer]
+
+# Steuerbare Geräte. Nur hier aufgeführte Geräte und Aktionen sind erlaubt.
+# fhem_name ist ein Platzhalter und muss später durch den echten FHEM-Namen ersetzt werden.
+devices:
+  - id: licht_wohnzimmer
+    fhem_name: SIM_Licht_Wohnzimmer
+    label: das Licht im Wohnzimmer
+    type: licht
+    room: wohnzimmer
+    names: [licht, lampe, deckenlicht]
+    actions: ["on", "off"]
+    # Nur bei fhem.mode: live wirksam. Ausdrückliche Freigabe je Aktion, z. B. ["on", "off"].
+    live_actions: []
+  - id: licht_kueche
+    fhem_name: SIM_Licht_Kueche
+    label: das Licht in der Küche
+    type: licht
+    room: kueche
+    names: [licht, lampe]
+    actions: ["on", "off"]
+
+# Zusätzliche gesperrte Begriffe. Türen, Tore, Schlösser und Alarmanlagen sind
+# im Code fest gesperrt und lassen sich hier nicht freischalten.
+blocked_terms: []
+
+diagnostics:
+  # simulation | real
+  mode: simulation
+  router: 192.0.2.1          # lokales Gateway, Platzhalter (Dokumentationsadresse)
+  # upstream: 192.0.2.254    # optional: Internet-Router hinter dem Gateway
+  timeout_s: 2
+  # host: prüft DNS und Erreichbarkeit. ip (optional): prüft Erreichbarkeit unabhängig von DNS.
+  targets:
+    - {name: testdienst_a, host: example.com}
+    - {name: testdienst_b, host: example.org}
+    - {name: testdienst_c, host: example.net}
+
+qwen:
+  # API-Format, Adresse und Modell sind noch offen; bis dahin nur Simulation.
+  timeout_s: 8
+
+# Ausgangslage der Simulation (nur für mode: simulation).
+simulation:
+  fhem_states:
+    SIM_Licht_Wohnzimmer: "off"
+    SIM_Licht_Kueche: "off"
+  fhem_write_timeout: false
+  diagnostics:
+    local: true
+    dns: true
+    targets:
+      testdienst_a: true
+      testdienst_b: true
+      testdienst_c: true
+  qwen_available: false
