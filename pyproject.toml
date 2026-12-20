@@ -11,6 +11,9 @@ dependencies = [
     "PyYAML>=6.0",
 ]
 
+[project.scripts]
+homeki = "homeki.cli:main"
+
 [project.optional-dependencies]
 test = [
     "pytest>=8.0",

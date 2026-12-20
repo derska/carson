@@ -68,6 +68,7 @@ QUERY_STARTS = frozenset({"ist", "sind", "brennt", "brennen", "leuchtet", "leuch
 QUERY_EXTRA = frozenset({"oder", "gerade", "eigentlich", "noch"})
 CHAIN_WORDS = frozenset({"und", "dann", "danach", "anschliessend", "sowie", "ausserdem", "oder"})
 INTERNET_WORDS = frozenset({"internet", "internetverbindung", "online"})
+CANCEL_WORDS = frozenset({"nein", "abbrechen", "abbruch", "vergiss", "egal", "stopp", "nichts"})
 
 
 @dataclass(frozen=True)
@@ -104,6 +105,26 @@ def _strip_polite(tokens: list[str]) -> list[str]:
     while i < len(tokens) and tokens[i] in LEADING_POLITE:
         i += 1
     return tokens[i:]
+
+
+def is_cancel(text: str) -> bool:
+    tokens = tokenize(text)
+    return bool(tokens) and all(t in CANCEL_WORDS | FILLER_WORDS | {"es"} for t in tokens) and any(
+        t in CANCEL_WORDS for t in tokens
+    )
+
+
+def is_followup_answer(text: str, cfg: Config) -> bool:
+    """Antwort auf eine Rückfrage: nur Raum-, Geräte-, Zustands- und Füllwörter.
+
+    Nur dann wird sie an den vorherigen (bereits geprüften) Befehl angehängt und das
+    Ganze erneut vollständig geprüft. Alles andere gilt als neue Eingabe.
+    """
+    if has_suspicious_chars(text):
+        return False
+    tokens = tokenize(text)
+    vocab = _device_vocab(cfg) | STATE_WORDS.keys() | FILLER_WORDS
+    return bool(tokens) and all(t in vocab for t in tokens) and any(t not in FILLER_WORDS for t in tokens)
 
 
 def parse(text: str, cfg: Config) -> Intent:

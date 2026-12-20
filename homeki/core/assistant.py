@@ -8,7 +8,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from homeki.config import Config, Device
-from homeki.core.intents import Intent, parse
+from homeki.core.dialog import Conversation
+from homeki.core.intents import Intent, is_cancel, is_followup_answer, parse
 from homeki.diagnostics.base import DiagnosticsAdapter, summarize
 from homeki.fhem.base import FhemAdapter, FhemError
 from homeki.qwen.base import QwenAdapter, QwenUnavailable
@@ -28,6 +29,7 @@ class Response:
     text: str
     kind: str  # action | status | clarify | reject | answer | unavailable | unclear | error
     simulated: bool = False
+    followup: bool = False  # Rückfrage offen: die nächste Eingabe darf sie beantworten
 
 
 class Assistant:
@@ -48,10 +50,19 @@ class Assistant:
         self._confirm_interval_s = confirm_interval_s
 
     # ------------------------------------------------------------------ Einstieg
-    def handle(self, text: str, confidence: float = 1.0) -> Response:
+    def handle(self, text: str, confidence: float = 1.0, conversation: Conversation | None = None) -> Response:
         started = time.monotonic()
+        pending = conversation.pop_pending() if conversation else None
+        if pending is not None:
+            if is_cancel(text):
+                log.info("intent=abbruch antwort=clarify")
+                return Response("Gut, abgebrochen. " + _NOTHING_DONE, "clarify")
+            if is_followup_answer(text, self.cfg):
+                text = f"{pending} {text}"
         intent = parse(text, self.cfg)
         response = self._dispatch(intent, confidence)
+        if conversation is not None and response.followup:
+            conversation.set_pending(text)
         # Bewusst ohne Eingabetext oder Antwort: nur Art und Laufzeit.
         log.info(
             "intent=%s reason=%s antwort=%s dauer_ms=%.1f",
@@ -115,7 +126,7 @@ class Assistant:
                 question = "In welchem Raum? " + " oder ".join(names) + "?"
             else:
                 question = "Welches Gerät meinst du? " + " oder ".join(d.label for d in matches) + "?"
-            return None, Response(question + " " + _NOTHING_DONE, "clarify")
+            return None, Response(question + " " + _NOTHING_DONE, "clarify", followup=True)
         return matches[0], None
 
     # ---------------------------------------------------------------- Schalten
@@ -126,7 +137,7 @@ class Assistant:
         assert device is not None
         if intent.action is None:
             return Response(
-                f"Soll ich {device.label} ein- oder ausschalten? " + _NOTHING_DONE, "clarify"
+                f"Soll ich {device.label} ein- oder ausschalten? " + _NOTHING_DONE, "clarify", followup=True
             )
         if intent.action not in device.actions:
             return Response(
@@ -184,7 +195,7 @@ class Assistant:
     def _light_query(self, intent: Intent) -> Response:
         device, problem = self._resolve(intent.tokens)
         if problem:
-            return Response(problem.text.replace(" " + _NOTHING_DONE, ""), problem.kind)
+            return Response(problem.text.replace(" " + _NOTHING_DONE, ""), problem.kind, followup=problem.followup)
         assert device is not None
         sim = self.fhem.simulated
         try:

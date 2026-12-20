@@ -25,7 +25,15 @@ def no_network(monkeypatch):
     def guard(*args, **kwargs):
         raise AssertionError("Netzwerkzugriff in Tests ist nicht erlaubt")
 
-    monkeypatch.setattr(socket.socket, "connect", guard)
+    real_connect = socket.socket.connect
+
+    def connect(self, address):
+        # Lokale Unix-Sockets (Dienst-Tests) sind erlaubt, TCP/UDP nicht.
+        if self.family == socket.AF_UNIX:
+            return real_connect(self, address)
+        guard()
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
     monkeypatch.setattr(socket, "create_connection", guard)
     monkeypatch.setattr(socket, "getaddrinfo", guard)
 

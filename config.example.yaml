@@ -63,6 +63,18 @@ diagnostics:
     - {name: testdienst_b, host: example.org}
     - {name: testdienst_c, host: example.net}
 
+audio:
+  # ALSA-Geräte. Für ein per Bluetooth (BlueALSA, Freisprechprofil) verbundenes Gerät:
+  #   bluealsa:DEV=AA:BB:CC:DD:EE:FF,PROFILE=sco
+  input: default
+  output: default
+  speech_threshold: 300    # RMS ab dem ein 30-ms-Block als Sprache zählt
+  end_silence_ms: 700      # so lange Stille beendet die Aufnahme
+  start_timeout_s: 5       # so lange wird auf den Sprechbeginn gewartet
+  max_utterance_s: 10      # Höchstdauer einer Aufnahme
+  preroll_ms: 300          # Vorlauf vor dem Sprechbeginn (Wortanfänge nicht abschneiden)
+  playback_lead_in_ms: 0   # Stille vor jeder Wiedergabe; Bluetooth: 400 (sonst gehen kurze Töne verloren)
+
 qwen:
   # API-Format, Adresse und Modell sind noch offen; bis dahin nur Simulation.
   timeout_s: 8

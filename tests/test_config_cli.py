@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import pytest
+from pathlib import Path
 
 from homeki.cli import main
 from homeki.config import ConfigError, parse_config
@@ -90,3 +91,46 @@ def test_log_enthaelt_keine_inhalte(caplog, make):
     make().say("Warum ist der Himmel blau?")
     assert caplog.records
     assert all("Himmel" not in rec.getMessage() for rec in caplog.records)
+
+
+def test_interaktiver_modus(monkeypatch, capsys):
+    inputs = iter(["Schalte das Licht im Wohnzimmer ein", "", "Öffne die Haustür", "ende", "nicht mehr gelesen"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
+    rc = main(["--config", str(ROOT / "config.example.yaml")])
+    out = capsys.readouterr().out.splitlines()
+    assert rc == 0
+    assert out[2].startswith("[SIMULATION] Das Licht im Wohnzimmer ist jetzt eingeschaltet")
+    assert "nichts geschaltet" in out[3]
+    assert len(out) == 4
+
+
+@pytest.mark.parametrize("exc", [EOFError, KeyboardInterrupt])
+def test_interaktiver_modus_beenden(monkeypatch, capsys, exc):
+    def raise_(prompt=""):
+        raise exc
+
+    monkeypatch.setattr("builtins.input", raise_)
+    assert main(["--config", str(ROOT / "config.example.yaml")]) == 0
+
+
+def test_konfigurationssuche(monkeypatch, tmp_path):
+    from homeki import cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HOMEKI_CONFIG", raising=False)
+    user_cfg = tmp_path / "xdg" / "homeki" / "config.yaml"
+    monkeypatch.setattr(cli, "USER_CONFIG", user_cfg)
+    monkeypatch.setattr(cli, "REPO_ROOT", tmp_path / "repo")
+    assert cli.default_config_path() == Path("config.yaml")  # nichts gefunden -> Fehlermeldung
+
+    user_cfg.parent.mkdir(parents=True)
+    user_cfg.write_text("{}", encoding="utf-8")
+    assert cli.default_config_path() == user_cfg
+
+    (tmp_path / "config.yaml").write_text("{}", encoding="utf-8")
+    assert cli.default_config_path() == Path("config.yaml")
+
+    env_cfg = tmp_path / "env.yaml"
+    env_cfg.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("HOMEKI_CONFIG", str(env_cfg))
+    assert cli.default_config_path() == env_cfg

@@ -75,6 +75,21 @@ class DiagConfig:
     targets: tuple[DiagTarget, ...] = ()
 
 
+_ALSA_DEVICE_RE = re.compile(r"^[A-Za-z0-9_:=,.\-]{1,200}$")
+
+
+@dataclass(frozen=True)
+class AudioConfig:
+    input: str = "default"  # ALSA-Gerät für die Aufnahme, z. B. bluealsa:DEV=<MAC>,PROFILE=sco
+    output: str = "default"  # ALSA-Gerät für die Wiedergabe
+    speech_threshold: int = 300  # RMS ab dem ein 30-ms-Block als Sprache zählt
+    end_silence_ms: int = 700  # so lange Stille beendet die Aufnahme
+    start_timeout_s: float = 5.0  # so lange wird auf den Sprechbeginn gewartet
+    max_utterance_s: float = 10.0  # Höchstdauer einer Aufnahme
+    preroll_ms: int = 300  # Vorlauf vor dem erkannten Sprechbeginn
+    playback_lead_in_ms: int = 0  # Stille vor jeder Wiedergabe (Bluetooth braucht ca. 300-400 ms Anlauf)
+
+
 @dataclass(frozen=True)
 class SimulationConfig:
     fhem_states: dict[str, str] = field(default_factory=dict)
@@ -95,6 +110,7 @@ class Config:
     diagnostics: DiagConfig
     qwen_timeout_s: float
     simulation: SimulationConfig
+    audio: AudioConfig = field(default_factory=AudioConfig)
 
 
 def _state(value: Any) -> str:
@@ -172,6 +188,29 @@ def _parse_diag(d: dict[str, Any]) -> DiagConfig:
     return DiagConfig(mode=mode, router=router, upstream=upstream, timeout_s=float(d.get("timeout_s", 2.0)), targets=tuple(targets))
 
 
+def _parse_audio(a: dict[str, Any]) -> AudioConfig:
+    def device(key: str) -> str:
+        value = str(a.get(key, "default"))
+        if not _ALSA_DEVICE_RE.fullmatch(value):
+            raise ConfigError(f"audio.{key}: unzulässiger ALSA-Gerätename")
+        return value
+
+    cfg = AudioConfig(
+        input=device("input"),
+        output=device("output"),
+        speech_threshold=int(a.get("speech_threshold", 300)),
+        end_silence_ms=int(a.get("end_silence_ms", 700)),
+        start_timeout_s=float(a.get("start_timeout_s", 5.0)),
+        max_utterance_s=float(a.get("max_utterance_s", 10.0)),
+        preroll_ms=int(a.get("preroll_ms", 300)),
+        playback_lead_in_ms=int(a.get("playback_lead_in_ms", 0)),
+    )
+    if not (0 < cfg.speech_threshold < 32768 and 0 < cfg.end_silence_ms <= 5000
+            and 0 < cfg.start_timeout_s <= 60 and 0 < cfg.max_utterance_s <= 60 and 0 <= cfg.preroll_ms <= 2000 and 0 <= cfg.playback_lead_in_ms <= 2000):
+        raise ConfigError("audio: Werte außerhalb des zulässigen Bereichs")
+    return cfg
+
+
 def parse_config(data: dict[str, Any]) -> Config:
     if not isinstance(data, dict):
         raise ConfigError("Konfiguration muss ein YAML-Objekt sein")
@@ -242,6 +281,7 @@ def parse_config(data: dict[str, Any]) -> Config:
         blocked_terms=tuple(normalize(str(t)) for t in data.get("blocked_terms") or []),
         diagnostics=diag_cfg,
         qwen_timeout_s=float(qwen.get("timeout_s", 8)),
+        audio=_parse_audio(data.get("audio") or {}),
         simulation=SimulationConfig(
             fhem_states={str(k): _state(v) for k, v in (sim.get("fhem_states") or {}).items()},
             fhem_write_timeout=bool(sim.get("fhem_write_timeout", False)),
